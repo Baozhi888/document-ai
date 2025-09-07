@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  # 开发环境后端
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: document-ai-backend-dev
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - ./data/uploads:/app/uploads
+      - ./data/logs:/app/logs
+      - ./data/cache:/app/cache
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-3.5-turbo}
+      - CHROMA_DB_PATH=/app/chroma_db
+      - UPLOAD_DIR=/app/uploads
+    depends_on:
+      - chroma
+    restart: unless-stopped
+    networks:
+      - document-ai-network
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+
+  # 开发环境前端
+  frontend:
+    build: 
+      context: ./frontend
+      dockerfile: Dockerfile.dev
+    container_name: document-ai-frontend-dev
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - document-ai-network
+
+  # Chroma向量数据库
+  chroma:
+    image: chromadb/chroma:0.4.18
+    container_name: document-ai-chroma-dev
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./data/chroma_data:/chroma/chroma
+    environment:
+      - CHROMA_SERVER_HOST=0.0.0.0
+    restart: unless-stopped
+    networks:
+      - document-ai-network
+
+networks:
+  document-ai-network:
+    driver: bridge
